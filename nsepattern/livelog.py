@@ -197,7 +197,14 @@ def _outcome(df: pd.DataFrame, e: dict, level: float | None, tgt: float, cfg: di
         # dips[0] is the buy day, dips[hd] the target day: a stop on that same day is counted as stopped
         stops[str(sl)] = ({"r": "stop", "day": int(k[0]), "same_day": bool(hd and int(k[0]) == hd)} if len(k)
                           else {"r": "hit" if hd else "open"})
-    return {"buy": buy, "bought": True, "date": str(idx[f].date()), "fill": fill, "wait_days": f - start,
+    # buy-day checks for ★★ Ideal: volume vs its 20-day average (same as the warning sign), gap-down, close vs buy
+    vol = df["Volume"].fillna(0).to_numpy(float) if "Volume" in df else None
+    vavg = float(vol[max(0, f - 20):f].mean()) if vol is not None and f >= 20 else None
+    bd_vol = float(vol[f] / vavg) if vavg else None
+    return {"bd_vol_x": bd_vol, "bd_vol2x": bool(bd_vol is not None and bd_vol >= 2),
+            "bd_gap": bool(np.isfinite(op[f]) and op[f] < buy), "bd_close_pct": float(cl[f] / buy - 1) * 100,
+            "bd_close_above": bool(cl[f] >= buy),
+            "buy": buy, "bought": True, "date": str(idx[f].date()), "fill": fill, "wait_days": f - start,
             "hit_day": hd, "hit_date": str(idx[f + hd].date()) if hd else None, "days": hd if hd else len(seg_h),
             "now_pct": None if hd else float(cl[-1] / fill - 1) * 100,
             "worst_pct": worst, "low_day": k_low, "low_date": str(idx[f + k_low].date()) if worst < 0 else None,
@@ -222,6 +229,10 @@ def view(lg: dict, prices: dict, cfg: dict) -> dict:
         r = {k: e.get(k) for k in keep}
         r["best"] = _outcome(df, e, e.get("best_level"), tgt, cfg)
         r["your"] = _outcome(df, e, e.get("your_level"), tgt, cfg)
+        for k in ("best", "your"):   # ★★ Ideal: ideal + no volume spike + no gap-down + closed at/above the buy price
+            x = r[k]
+            if x and x.get("bought"):
+                x["ideal2"] = bool(e.get("ideal") and not x["bd_vol2x"] and not x["bd_gap"] and x["bd_close_above"])
         rows.append(r)
     return {"since": lg["since"], "sessions": len(lg["days"]), "stops": list(STOPS), "rows": rows,
             "updated": str(date.today())}

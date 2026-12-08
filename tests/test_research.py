@@ -91,3 +91,22 @@ def test_stop_loss_test_uses_lowest_point_before_target():
     assert -2.5 < o["worst_pct"] < -2.0
     assert o["stops"]["2"]["r"] == "stop" and o["stops"]["3"]["r"] == "hit" and o["stops"]["5"]["r"] == "hit"
     assert o["wait_days"] == 0 and o["low_date"] == str(df.index[83].date()) and o["best_pct"] >= 3.25
+
+
+def test_two_star_ideal_needs_clean_buy_day_that_closes_above_buy():
+    closes = [100.0] * 80 + [98, 96, 94, 93] + [94, 95, 97, 98, 99]
+    df = _df(closes)
+    df.iloc[82, df.columns.get_loc("Close")] = 95.5           # buy day (low 93.8 touches 95, opened 96) closes above 95
+    df.iloc[82, df.columns.get_loc("High")] = 96.2
+    e = {"symbol": "AAA", "p0_date": str(df.index[79].date()), "p0": 100.0, "first_ready": str(df.index[82].date()),
+         "last_ready": str(df.index[82].date()), "ready_count": 1, "best_level": -5.0, "your_level": None, "ideal": True}
+    lg = {"since": "x", "days": {}, "entries": {"k": e}}
+    b = livelog.view(lg, {"AAA": df}, C)["rows"][0]["best"]
+    assert b["bought"] and not b["bd_gap"] and not b["bd_vol2x"] and b["bd_close_above"] and b["ideal2"]
+    df.iloc[82, df.columns.get_loc("Volume")] = 3e5            # volume spike on the buy day -> not ★★
+    assert livelog.view(lg, {"AAA": df}, C)["rows"][0]["best"]["ideal2"] is False
+    df.iloc[82, df.columns.get_loc("Volume")] = 1e5
+    e["ideal"] = False                                         # ★★ always needs ★ first
+    assert livelog.view(lg, {"AAA": df}, C)["rows"][0]["best"]["ideal2"] is False
+    o = livelog._outcome(_df(closes), e, -5.0, 0.0325, C)      # original day closed at 94, below 95 -> not above
+    assert o["bd_close_above"] is False and o["bd_gap"] is False
