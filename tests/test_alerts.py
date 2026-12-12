@@ -3,6 +3,8 @@ from nsepattern import alerts as al
 from tests.helpers import cfg
 
 C = cfg()
+# message-content tests run with every alert switched on (config.yaml may switch some off)
+CON = dict(C, telegram={**C["telegram"], **{k: True for k in ("mood_change_alerts", "new_ready_alerts", "evening_summary")}})
 
 
 def trade(entry=100.0, **kw):
@@ -102,17 +104,17 @@ def _res(mood="NORMAL", ready=("AAA",)):
 
 def test_evening_new_ready_mood_change_and_summary():
     bs = {"prev_ready": [], "last_mood": "CAUTION", "log": []}
-    m = al.evening_messages(_res(), bs, C, None, {})
+    m = al.evening_messages(_res(), bs, CON, None, {})
     assert any("Market mood changed" in x and "CAUTION → NORMAL" in x for x in m)
     assert any("New READY stocks (1)" in x and "AAA" in x for x in m)
     assert any("Evening summary" in x for x in m)
-    m2 = al.evening_messages(_res(), bs, C, None, {})              # same READY again → not "new"
+    m2 = al.evening_messages(_res(), bs, CON, None, {})              # same READY again → not "new"
     assert not any("New READY" in x for x in m2)
 
 
 def test_evening_stressed_pauses_buy_alerts():
     bs = {"prev_ready": [], "last_mood": "STRESSED", "log": []}
-    m = al.evening_messages(_res("STRESSED", ("AAA", "BBB")), bs, C, None, {})
+    m = al.evening_messages(_res("STRESSED", ("AAA", "BBB")), bs, CON, None, {})
     paused = [x for x in m if "buy signals paused" in x]
     assert paused and "40% hit rate in stressed markets vs 80% normally" in paused[0]
     assert not any("New READY stocks" in x for x in m)
@@ -121,3 +123,13 @@ def test_evening_stressed_pauses_buy_alerts():
 def test_inr_grouping():
     assert al.inr(1234567.891) == "₹12,34,567.89"
     assert al.inr(-950.5, 0) == "-₹950"
+
+
+def test_alert_switches_keep_only_mood_change():
+    off = dict(C, telegram={**C["telegram"], "mood_change_alerts": True, "new_ready_alerts": False, "evening_summary": False})
+    bs = {"prev_ready": [], "last_mood": "CAUTION", "log": []}
+    m = al.evening_messages(_res(), bs, off, None, {})
+    assert len(m) == 1 and "Market mood changed" in m[0]
+    assert bs["prev_ready"] == ["AAA"] and bs["last_mood"] == "NORMAL"     # state still tracked while switched off
+    off["telegram"]["mood_change_alerts"] = False
+    assert al.evening_messages(_res("CAUTION"), bs, off, None, {}) == []

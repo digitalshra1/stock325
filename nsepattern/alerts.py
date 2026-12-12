@@ -186,14 +186,15 @@ def evening_messages(results: dict, bs: dict, cfg: dict, user_state: dict | None
     msgs = []
     mood = results.get("mood", {})
     cur = mood.get("mood")
-    if bs.get("last_mood") and cur and cur != bs["last_mood"]:
+    on = lambda k: (cfg.get("telegram") or {}).get(k, True)  # noqa: E731  alert switches (default on)
+    if on("mood_change_alerts") and bs.get("last_mood") and cur and cur != bs["last_mood"]:
         msgs.append(f"🌡 Market mood changed: <b>{esc(bs['last_mood'])} → {esc(cur)}</b>\n"
                     f"Reasons: {esc(', '.join(mood.get('reasons') or []) or 'none')}")
     main = main_stocks(results, cfg)
     ready = sorted([a for a in main if a["status"].get("status") == "READY"],
                    key=lambda a: -((a.get("rank") or {}).get("score") or 0))
     new_ready = [a for a in ready if a["symbol"] not in set(bs.get("prev_ready") or [])]
-    if new_ready:
+    if new_ready and on("new_ready_alerts"):
         if cur == "STRESSED":
             ph = pooled_mood_hit(main)
             msgs.append(f"🛑 <b>Market stressed: buy signals paused.</b>\nYour pattern's history: "
@@ -240,7 +241,8 @@ def evening_messages(results: dict, bs: dict, cfg: dict, user_state: dict | None
     url = cfg.get("telegram", {}).get("dashboard_url")
     if url:
         lines.append(f"📊 <a href=\"{esc(url)}\">Open the dashboard</a>")
-    msgs.append("\n".join(lines))
+    if on("evening_summary"):
+        msgs.append("\n".join(lines))
     bs["prev_ready"] = [a["symbol"] for a in ready]
     bs["last_mood"] = cur
     return msgs

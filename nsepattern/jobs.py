@@ -198,14 +198,18 @@ def price_checks(ctx: Ctx, bars: dict[str, dict]):
     fired = set(ctx.bs.get("fired", []))
     peaks = ctx.bs.setdefault("peaks", {})
     msgs = []
-    for t in ctx.us["trades"]:
-        if t.get("status") == "open" and t["symbol"] in bars:
-            msgs += al.position_alerts(t, bars[t["symbol"]], fired, peaks, ctx.cfg, usual_dip(ctx, t["symbol"]))
-    msgs += check_stop_losses(ctx.us, bars, fired)
-    before = sum(1 for a in ctx.us["alerts"] if a.get("active", True))
-    msgs += check_price_alerts(ctx.us, bars, now_ist().strftime("%Y-%m-%d %H:%M"))
-    if sum(1 for a in ctx.us["alerts"] if a.get("active", True)) != before:
-        ctx.us_changed = True
+    on = lambda k: ctx.cfg.get("telegram", {}).get(k, True)  # noqa: E731  alert switches (default on)
+    if on("trade_alerts"):
+        for t in ctx.us["trades"]:
+            if t.get("status") == "open" and t["symbol"] in bars:
+                msgs += al.position_alerts(t, bars[t["symbol"]], fired, peaks, ctx.cfg, usual_dip(ctx, t["symbol"]))
+    if on("stop_loss_alerts"):
+        msgs += check_stop_losses(ctx.us, bars, fired)
+    if on("price_alerts"):
+        before = sum(1 for a in ctx.us["alerts"] if a.get("active", True))
+        msgs += check_price_alerts(ctx.us, bars, now_ist().strftime("%Y-%m-%d %H:%M"))
+        if sum(1 for a in ctx.us["alerts"] if a.get("active", True)) != before:
+            ctx.us_changed = True
     if ctx.cfg.get("telegram", {}).get("zone_alerts", True) and ctx.results.get("stocks"):
         today = now_ist().date().isoformat()
         zs = ctx.bs.get("zone_sent") or {}

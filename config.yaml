@@ -179,6 +179,13 @@ telegram:
   dashboard_url: "https://stock.imageum.in/"   # Link shown in the evening summary
   market_open: "09:15"        # IST: price alerts are checked between these times on weekdays
   market_close: "15:30"
-  zone_alerts: true           # Intraday "touched your buy level" alerts for READY / GETTING CLOSE stocks
+  # Alert switches (true = send). For now only "Market mood changed" is on; command replies always work.
+  zone_alerts: false          # Intraday "touched your buy level" alerts for READY / GETTING CLOSE stocks
   evening_top_n: 5            # READY stocks listed in the evening summary
-  morning_outlook: true       # 8:45 message with global cues and the expected NIFTY opening
+  morning_outlook: false      # 8:45 message with global cues and the expected NIFTY opening
+  mood_change_alerts: true    # Evening: "Market mood changed" (e.g. NORMAL -> CAUTION)
+  new_ready_alerts: false     # Evening: list of newly READY stocks (or "buy signals paused" when STRESSED)
+  evening_summary: false      # Evening: summary (counts, top READY, your open trades, dashboard link)
+  trade_alerts: false         # Intraday: your trades +3.25% / every +1% / -2% and every -1% / your own target
+  stop_loss_alerts: false     # Intraday: your trade touched the stop loss you set
+  price_alerts: false         # Intraday: the price alerts you set yourself
