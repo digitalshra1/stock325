@@ -110,3 +110,16 @@ def test_two_star_ideal_needs_clean_buy_day_that_closes_above_buy():
     assert livelog.view(lg, {"AAA": df}, C)["rows"][0]["best"]["ideal2"] is False
     o = livelog._outcome(_df(closes), e, -5.0, 0.0325, C)      # original day closed at 94, below 95 -> not above
     assert o["bd_close_above"] is False and o["bd_gap"] is False
+
+
+def test_outcome_when_later_prices_end_the_fall_before_the_ready_day():
+    # recorded READY on day 88, but with today's prices the fall that started at P0 (day 79) ended earlier
+    closes = [100.0] * 80 + [98, 96, 94, 93] + [97, 99, 98, 97, 95, 96, 97, 99]
+    df = _df(closes)
+    e = {"symbol": "AAA", "p0_date": str(df.index[79].date()), "p0": 100.0,
+         "first_ready": str(df.index[88].date()), "last_ready": str(df.index[88].date())}
+    o = livelog._outcome(df, e, -10.0, 0.0325, C)              # no crash: the order stays live on the READY day
+    assert o is not None and o["bought"] is False
+    e["symbol"] = "BBB"
+    lg = {"since": "x", "days": {}, "entries": {"a": dict(e, best_level=-10.0, your_level=None, symbol="AAA")}}
+    assert len(livelog.view(lg, {"AAA": df}, C)["rows"]) == 1

@@ -177,6 +177,11 @@ def _outcome(df: pd.DataFrame, e: dict, level: float | None, tgt: float, cfg: di
         if str(idx[s.p0_idx].date()) == e["p0_date"]:
             end = min(s.end_idx + 1, len(df) - 1)
             break
+    if end < start:
+        # Later prices can split the fall differently (a new P0 after the READY day was recorded): the order
+        # was still live on the recorded READY days, so keep it open until the day after the last one.
+        lr = pd.Timestamp(e.get("last_ready") or e["first_ready"])
+        end = min((idx.get_loc(lr) if lr in idx else start) + 1, len(df) - 1)
     lo, hi, op, cl = (df[k].to_numpy(float) for k in ("Low", "High", "Open", "Close"))
     f = next((i for i in range(start, end + 1) if lo[i] <= buy), None)
     if f is None:
@@ -227,8 +232,12 @@ def view(lg: dict, prices: dict, cfg: dict) -> dict:
             continue
         df = df.dropna(subset=["Open", "High", "Low", "Close"])
         r = {k: e.get(k) for k in keep}
-        r["best"] = _outcome(df, e, e.get("best_level"), tgt, cfg)
-        r["your"] = _outcome(df, e, e.get("your_level"), tgt, cfg)
+        try:   # one odd entry must never blank the whole tab
+            r["best"] = _outcome(df, e, e.get("best_level"), tgt, cfg)
+            r["your"] = _outcome(df, e, e.get("your_level"), tgt, cfg)
+        except Exception as ex:  # noqa: BLE001
+            log.warning("live journal: %s %s skipped (%s)", e.get("symbol"), e.get("first_ready"), ex)
+            continue
         for k in ("best", "your"):   # ★★ Ideal: ideal + no volume spike + no gap-down + closed at/above the buy price
             x = r[k]
             if x and x.get("bought"):
